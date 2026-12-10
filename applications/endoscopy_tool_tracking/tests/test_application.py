@@ -211,6 +211,32 @@ class ApplicationTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                     self.assertIn("already exists", result.stderr)
 
+    @unittest.skipUnless(CAE_ENCODE, "requires a build with --cae encode")
+    def test_cae_encode_outputs_must_be_different_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            (root / "dir").mkdir()
+            (root / "link").symlink_to(root / "dir")
+            output = root / "out.hevc"
+            # The same file spelled three ways: as given, through "..", and through a symlink
+            # whose ".." is its target's parent.
+            for nv12 in (
+                output,
+                root / "dir" / ".." / "out.hevc",
+                root / "link" / ".." / "out.hevc",
+            ):
+                with self.subTest(nv12=nv12):
+                    result = self.run_app(
+                        "--cae", "encode", "--cae-output", output, "--cae-nv12-dump", nv12
+                    )
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn(f"name the same file: {output}\n", result.stderr)
+            result = self.run_app(
+                "--cae", "encode", "--cae-output", output, "--cae-nv12-dump", root / "out.yuv"
+            )
+            self.assertNotIn("name the same file", result.stderr)
+            self.assertFalse(output.exists())
+
     def test_cae_encode_options_require_encode_mode(self):
         for option, value in (
             ("--cae-output", "x"),
@@ -354,6 +380,33 @@ class ApplicationTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertIn(f"already exists: {root / 'existing'}\n", result.stderr)
+
+    def test_cae_policy_dump_follows_a_symlink_before_dot_dot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            (root / "tool_loc_convlstm.onnx").write_bytes(b"model placeholder")
+            (root / "session" / "clips").mkdir(parents=True)
+            (root / "session" / "policy").mkdir()
+            (root / "current").symlink_to(root / "session" / "clips")
+            # current/../policy is session/policy, which exists. Removing ".." from the text
+            # instead would name root/policy, which does not.
+            result = self.run_app(
+                "--data",
+                root,
+                "--synthetic",
+                "true",
+                "--count",
+                "1",
+                "--display",
+                "false",
+                "--cae",
+                "policy",
+                "--cae-policy-dump",
+                root / "current" / ".." / "policy",
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn(f"already exists: {root / 'session' / 'policy'}\n", result.stderr)
+            self.assertFalse((root / "policy").exists())
 
 
 if __name__ == "__main__":

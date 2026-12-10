@@ -214,8 +214,9 @@ every tool class `neutral` and the background `deprioritize`.
 `DIR` must not exist yet, and its closest existing parent must be a writable
 directory; both are checked at startup. A relative `DIR` is resolved against the
 working directory, which is the build directory under the CLI, so prefer an
-absolute path such as `/workspace/holohub/data/...`. The startup line shows the
-resolved path as `dump=...`.
+absolute path such as `/workspace/holohub/data/...`. Symlinks are followed before
+`..` is applied, as the system does when it opens the path. The startup line
+shows the resolved path as `dump=...`.
 
 Each PGM is plain text: open it in a text editor to read the policy numbers,
 one map row per line. Image viewers show it in gray, from black (0) to white
@@ -308,7 +309,7 @@ cmake --build build/endoscopy-cae --parallel
 | `--cae-output FILE` | required | Elementary stream to write (`.hevc` or `.h264`). Must not exist; never overwritten. |
 | `--cae-codec h264\|hevc` | `hevc` | Codec, and the grid's block size: 16x16 or 32x32. |
 | `--cae-qp N` | `28` | Constant QP, 0..51, of every block whose offset is 0. |
-| `--cae-nv12-dump FILE` | off | Also write every encoded picture as raw `yuv420p`. Must not exist. |
+| `--cae-nv12-dump FILE` | off | Also write every encoded picture as raw `yuv420p`. Must not exist, and must not be the `--cae-output` file. |
 
 The encode options are rejected in other modes.
 

@@ -222,6 +222,18 @@ void usage(const char* argv0) {
          "  --cae-nv12-dump FILE       encode: also write every encoded picture as raw yuv420p\n";
 }
 
+// Absolute, with symlinks resolved in the part of the path that exists and ".", ".." removed after
+// that, so ".." steps back from where a symlink points, as the kernel does, and two spellings of
+// one location compare equal. Relative paths are relative to the working directory, which is the
+// build directory under the holoscan CLI.
+std::filesystem::path resolve_path(const std::string& path) {
+  std::error_code error;
+  auto resolved = std::filesystem::absolute(path, error);
+  if (!error) resolved = std::filesystem::weakly_canonical(resolved, error);
+  if (error) throw std::invalid_argument("cannot resolve " + path + ": " + error.message());
+  return resolved;
+}
+
 // The policy sink creates the dump directory when the run starts. Check now, without creating
 // anything, that the closest existing ancestor is a directory this process can write to.
 void require_creatable_directory(const std::filesystem::path& path) {
@@ -265,6 +277,11 @@ void validate(Options& opts) {
       if (!path.empty() && std::filesystem::exists(path)) {
         throw std::invalid_argument("output already exists: " + path);
       }
+    }
+    if (!opts.cae_nv12_dump.empty() &&
+        resolve_path(opts.cae_output) == resolve_path(opts.cae_nv12_dump)) {
+      throw std::invalid_argument("--cae-output and --cae-nv12-dump name the same file: " +
+                                  resolve_path(opts.cae_output).string());
     }
   }
   auto& p = opts.replay;
@@ -318,10 +335,9 @@ void validate(Options& opts) {
       opts.cae_config = endo::load_cae_policy_config(opts.cae_policy_config);
     }
     if (!opts.cae_policy_dump.empty()) {
-      // Relative to the working directory, which is the build directory under the holoscan CLI.
-      // Made absolute and normalized (".", ".." and a trailing separator removed) so the checks
-      // below, every message, the startup line and the sink all use the same directory.
-      auto dump = std::filesystem::absolute(opts.cae_policy_dump).lexically_normal();
+      // Resolved (see resolve_path) and without a trailing separator, so the checks below, every
+      // message, the startup line and the sink all use the directory the path names.
+      auto dump = resolve_path(opts.cae_policy_dump);
       if (!dump.has_filename()) dump = dump.parent_path();
       opts.cae_policy_dump = dump.string();
       if (std::filesystem::exists(opts.cae_policy_dump)) {
