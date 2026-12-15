@@ -25,8 +25,9 @@ variants, and GXF recording formats are outside this first application.
 - Holoscan SDK 5.x Core and Sensor I/O; use a `main-5x` SDK installation.
 - Holoscan Visualization for display builds, exporting
   `holoscan::visualization::op_holoviz` and `<holoscan/visualization/holoviz_op.hpp>`.
-- CMake 4.0+, a C++20 compiler, CUDA toolkit, and TensorRT 10 development libraries
-  (`nvinfer`, `nvinfer_plugin`, `nvonnxparser`).
+- CMake 4.0+, a C++20 compiler, CUDA toolkit, and TensorRT 10 or 11 development
+  libraries (`nvinfer`, `nvinfer_plugin`, `nvonnxparser`). Refer to
+  [TensorRT development packages](#tensorrt-development-packages).
 - Python 3.12–3.14 and the CLI pinned in the repository's
   [requirements.txt](../../requirements.txt) for repository workflows.
 - FFmpeg with the native `h264` decoder and libswscale (the `scale` filter) for
@@ -37,6 +38,34 @@ recurrent cell/hidden states must persist between frames. The SDK supplies Core
 and Visualization. HoloViz accepts the original RGB tensor directly. The C++
 executable has no Python runtime dependency; Python is used by the CLI, tests,
 and optional sample-preparation utility.
+
+### TensorRT development packages
+
+The Holoscan SDK container images include the TensorRT development packages.
+The Holoscan SDK Debian packages install only the TensorRT runtime. For a build
+on the host (`--local`), install the development packages at the version of the
+installed runtime. An installation without a version selects the newest
+TensorRT release, which can be a different major version from the runtime.
+Holoscan SDK 5.x uses the TensorRT 10 runtime package `libnvinfer10`. For a
+different TensorRT major version, replace the package name.
+`libnvinfer-safe-headers-dev` is available from TensorRT 10.16; the commands
+add it only when the repository has it at the runtime version:
+
+```bash
+if V=$(dpkg-query -W -f='${Version}' libnvinfer10 2>/dev/null) && test -n "$V"; then
+  PKGS="libnvinfer-headers-dev=$V libnvinfer-dev=$V libnvinfer-headers-plugin-dev=$V"
+  PKGS="$PKGS libnvinfer-plugin-dev=$V libnvonnxparsers-dev=$V"
+  if apt-cache madison libnvinfer-safe-headers-dev | grep -qF " $V "; then
+    PKGS="$PKGS libnvinfer-safe-headers-dev=$V"
+  fi
+  sudo apt-get install $PKGS
+else
+  echo "libnvinfer10 is not installed. Use the installed TensorRT runtime package name." >&2
+fi
+```
+
+The application also builds with TensorRT 11. TensorRT 11 has no FP16 builder
+flag, and the application then rejects `enable_fp16`.
 
 ## Prepare the sample
 

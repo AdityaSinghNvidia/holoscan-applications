@@ -321,6 +321,13 @@ void LstmInferenceOp::load_or_build_engine() {
   if (!std::filesystem::is_regular_file(p.model_path)) {
     throw std::runtime_error("LSTM ONNX model not found: " + p.model_path);
   }
+#if NV_TENSORRT_MAJOR >= 11
+  // TensorRT 11 removed BuilderFlag::kFP16. The model sets the tensor precision.
+  // Reject the option before the cache lookup, thus a cached engine cannot hide it.
+  if (p.enable_fp16) {
+    throw std::runtime_error("enable_fp16 is not available with TensorRT 11 or later");
+  }
+#endif
   std::error_code ec;
   std::filesystem::create_directories(p.engine_cache_dir, ec);
   if (ec) {
@@ -376,6 +383,7 @@ void LstmInferenceOp::load_or_build_engine() {
     throw std::runtime_error("LSTM model must have exactly three inputs and five outputs");
   }
   config->setMemoryPoolLimit(nvinfer1::MemoryPoolType::kWORKSPACE, p.max_workspace_size);
+#if NV_TENSORRT_MAJOR < 11
   if (p.enable_fp16) {
     // Keep the supported TensorRT 10 flag despite its deprecation, as HoloInfer does.
 #pragma GCC diagnostic push
@@ -383,6 +391,7 @@ void LstmInferenceOp::load_or_build_engine() {
     config->setFlag(nvinfer1::BuilderFlag::kFP16);
 #pragma GCC diagnostic pop
   }
+#endif
 
   // TensorRT's builder owns profiles. Supply the actual supported dimensions,
   // including dynamic spatial axes, rather than replacing every wildcard by 1.
